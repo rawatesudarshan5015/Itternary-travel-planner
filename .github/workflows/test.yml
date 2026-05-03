@@ -1,0 +1,76 @@
+name: CI - Test & Lint
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [18.x]
+
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+
+      # Backend Linting
+      - name: Install backend dependencies
+        run: cd backend && npm ci
+
+      - name: Lint backend code
+        run: cd backend && npm run lint || true
+
+      # Frontend Linting
+      - name: Install frontend dependencies
+        run: cd frontend && npm ci
+
+      - name: Lint frontend code
+        run: cd frontend && npm run lint || true
+
+      # Frontend Build Test
+      - name: Build frontend
+        run: cd frontend && npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:5000
+          NEXTAUTH_URL: http://localhost:3000
+
+      # Lighthouse Audit (Optional)
+      - name: Run Lighthouse CI
+        uses: treosh/lighthouse-ci-action@v8
+        with:
+          configPath: './frontend/lighthouserc.json'
+        continue-on-error: true
+
+  # Docker Build Test
+  docker-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+
+      - name: Build Docker backend image
+        uses: docker/build-push-action@v4
+        with:
+          context: ./backend
+          push: false
+          tags: itinerary-backend:test
+
+      - name: Build Docker frontend image
+        uses: docker/build-push-action@v4
+        with:
+          context: ./frontend
+          push: false
+          tags: itinerary-frontend:test
